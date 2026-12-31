@@ -1,0 +1,188 @@
+# Plain-CNN E-scale baseline, channel widths narrowed from gelan-e.yaml to match
+# Mamba-YOLO-L's real per-stage widths (96/192/384/576, from the actual repo build,
+# not the paper table) at every backbone stage, both PGI branches. c3=c2/2, c4=c2/4
+# kept (GELAN-E's own internal ratio, confirmed universal across all 4 of its native
+# stages when expressed relative to c2 rather than c1). CBLinear/CBFuse channel lists
+# updated to match -- these MUST track the new backbone widths exactly, since CBFuse
+# is an elementwise add and requires matching channel counts at every fuse point.
+# Head widths set to match each stage's own backbone width (same convention used in
+# gelan-m-widthmatch-mambayolob.yaml), not E's native head ratios.
+
+nc: 80
+depth_multiple: 1.0
+width_multiple: 1.0
+anchors: 3
+backbone:
+- - -1
+  - 1
+  - Silence
+  - []
+- - -1
+  - 1
+  - Conv
+  - [24, 3, 2]
+- - -1
+  - 1
+  - Conv
+  - [48, 3, 2]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [96, 48, 24, 2]
+- - -1
+  - 1
+  - ADown
+  - [96]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [192, 96, 48, 2]
+- - -1
+  - 1
+  - ADown
+  - [192]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [384, 192, 96, 2]
+- - -1
+  - 1
+  - ADown
+  - [384]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [576, 288, 144, 2]
+- - 1
+  - 1
+  - CBLinear
+  - [[24]]
+- - 3
+  - 1
+  - CBLinear
+  - [[24, 48]]
+- - 5
+  - 1
+  - CBLinear
+  - [[24, 48, 96]]
+- - 7
+  - 1
+  - CBLinear
+  - [[24, 48, 96, 192]]
+- - 9
+  - 1
+  - CBLinear
+  - [[24, 48, 96, 192, 384]]
+- - 0
+  - 1
+  - Conv
+  - [24, 3, 2]
+- - [10, 11, 12, 13, 14, -1]
+  - 1
+  - CBFuse
+  - [[0, 0, 0, 0, 0]]
+- - -1
+  - 1
+  - Conv
+  - [48, 3, 2]
+- - [11, 12, 13, 14, -1]
+  - 1
+  - CBFuse
+  - [[1, 1, 1, 1]]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [96, 48, 24, 2]
+- - -1
+  - 1
+  - ADown
+  - [96]
+- - [12, 13, 14, -1]
+  - 1
+  - CBFuse
+  - [[2, 2, 2]]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [192, 96, 48, 2]
+- - -1
+  - 1
+  - ADown
+  - [192]
+- - [13, 14, -1]
+  - 1
+  - CBFuse
+  - [[3, 3]]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [384, 192, 96, 2]
+- - -1
+  - 1
+  - ADown
+  - [384]
+- - [14, -1]
+  - 1
+  - CBFuse
+  - [[4]]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [576, 288, 144, 2]
+head:
+- - 28
+  - 1
+  - SPPELAN
+  - [288, 144]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 25]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [384, 384, 192, 2]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 22]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [192, 192, 96, 2]
+- - -1
+  - 1
+  - ADown
+  - [192]
+- - [-1, 32]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [384, 384, 192, 2]
+- - -1
+  - 1
+  - ADown
+  - [384]
+- - [-1, 29]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [576, 576, 288, 2]
+- - [35, 38, 41]
+  - 1
+  - DDetect
+  - [nc]

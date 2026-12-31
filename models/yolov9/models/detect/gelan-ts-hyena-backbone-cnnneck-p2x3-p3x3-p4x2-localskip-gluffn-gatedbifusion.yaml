@@ -1,0 +1,139 @@
+# Same as gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn.yaml (the current best
+# config), EXCEPT bi_fusion='concat' -> bi_fusion='gated' in every HyenaELAN1/HyenaRepNCSPELAN4
+# block. 'concat' combines the fwd/bwd kernel outputs with ONE fixed, content-independent learned
+# N*C->C linear projection (same weights at every position, every example). 'gated' instead
+# computes a per-position, per-channel sigmoid gate from the same concatenated [fwd, bwd] features
+# (same LayerNorm pre-stabilization as concat, fuse_gate is the exact same shape/param-count as
+# concat's fuse_bi -- this swaps the fusion RULE, not capacity) and mixes
+# y = gate*y_fwd + (1-gate)*y_bwd -- a Mixture-of-Experts-style combination (Jacobs et al. 1991;
+# Shazeer et al. 2017) of two still-purely-positional kernels, decided per position/example instead
+# of by one global weight matrix. fuse_gate's conv is zero-initialized (weight=0, bias=0) so
+# sigmoid(0)=0.5 everywhere at step 0 -- training starts at the plain unweighted average of fwd and
+# bwd (same zero-init-to-no-op discipline as learnable_offset), not byte-identical to the trained
+# 'concat' config's own learned projection (that's only possible when a mechanism's default collapses
+# to the unmodified base behavior, which a learned linear projection's arbitrary weights don't), but
+# a neutral, reasoned starting point consistent with this project's convention everywhere else a new
+# mechanism was added.
+#
+# Deliberately NOT the same thing as use_input_conditioning (already tried, cancelled -- see
+# conversation/project memory): that made the KERNELS themselves content-dependent by concatenating
+# a pooled context vector into the kernel-generating FFN (reshaping the full (H,W) kernel surface
+# from a small vector -- a much higher-dimensional, more fragile target, and confounded besides by a
+# known non-zero-init gap on its own widened first layer). Here fwd and bwd stay exactly as they are
+# today -- pure functions of position only, nothing about either kernel generator changes -- only
+# the weight given to each one's already-computed output varies by position/content. Different
+# level of the hierarchy, different (and generally more robust) literature lineage
+# (Mixture-of-Experts vs. conditional implicit representations/FiLM), and this one starts as a
+# genuine no-op by construction, which the conditioning experiment never did.
+#
+# n_kernels=2 (fwd+bwd only, no extras) asserted in HyenaBlock.__init__ when bi_fusion='gated' --
+# a sigmoid gate expresses a convex combination between exactly two branches; this config already
+# uses n_kernels=2 everywhere (unchanged from the base config), so the assert is a no-op here, not a
+# new constraint being introduced by this experiment.
+
+nc: 80
+depth_multiple: 1.0
+width_multiple: 1.0
+anchors: 3
+backbone:
+- - -1
+  - 1
+  - Conv
+  - [16, 3, 2]
+- - -1
+  - 1
+  - Conv
+  - [32, 3, 2]
+- - -1
+  - 3
+  - HyenaELAN1
+  - [32, 32, 16, 160, 16, 1, 1, true, 1, false, true, gated, false, false, 1, 2,
+    true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false, concat,
+    2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [64]
+- - -1
+  - 3
+  - HyenaRepNCSPELAN4
+  - [64, 64, 32, 3, 80, 16, 1, 1, true, 1, false, true, gated, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [128]
+- - -1
+  - 2
+  - HyenaRepNCSPELAN4
+  - [128, 128, 64, 3, 40, 16, 1, 1, true, 1, false, true, gated, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [256]
+- - -1
+  - 1
+  - HyenaRepNCSPELAN4
+  - [256, 256, 128, 3, 20, 16, 1, 1, true, 1, false, true, gated, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - SPPELAN
+  - [256, 128]
+head:
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 6]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 4]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [64, 64, 32, 3]
+- - -1
+  - 1
+  - AConv
+  - [48]
+- - [-1, 12]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - AConv
+  - [96]
+- - [-1, 9]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 3]
+- - [15, 18, 21]
+  - 1
+  - DDetect
+  - [nc]

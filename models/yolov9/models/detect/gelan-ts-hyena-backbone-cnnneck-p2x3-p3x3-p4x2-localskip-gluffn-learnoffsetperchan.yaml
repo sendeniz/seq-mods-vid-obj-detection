@@ -1,0 +1,122 @@
+# Same as gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn.yaml (our current
+# best architecture), EXCEPT every Hyena2DFilter has learnable_offset=True AND
+# learnable_offset_per_channel=True: each channel gets its own learned (offset_i, offset_j)
+# pair (bounded via tanh, zero-init, so training starts identical to the baseline) instead of
+# the decay's self-tap always being pinned to the kernel's own pixel. Per-channel (not the
+# shared single-offset variant) is the one actually being tested first: a shared scalar can
+# only converge to a compromise/average direction across channels that may want to move in
+# different directions, so per-channel is the strictly more informative test -- see
+# Hyena2DFilter.__init__ in hyena_model.py for the full rationale and the untested-flag note.
+# Isolates learnable_offset(_per_channel) as the single changed variable against the
+# localskip-gluffn baseline. Zero-init deliberately kept (no structured init attempted yet) --
+# matches this project's own established pattern (decay_init='log_spaced' was only introduced
+# AFTER a zero-init baseline was shown working, then calibrated from that run's own trained
+# checkpoint spread) -- if this run shows a signal, a structured init informed by ITS trained
+# offsets would be the natural follow-up, not a guess made now.
+
+nc: 80
+depth_multiple: 1.0
+width_multiple: 1.0
+anchors: 3
+backbone:
+- - -1
+  - 1
+  - Conv
+  - [16, 3, 2]
+- - -1
+  - 1
+  - Conv
+  - [32, 3, 2]
+- - -1
+  - 3
+  - HyenaELAN1
+  - [32, 32, 16, 160, 16, 1, 1, true, 1, false, true, concat, false, false, 1, 2,
+    true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false, concat,
+    2, true, true, true, true]
+- - -1
+  - 1
+  - AConv
+  - [64]
+- - -1
+  - 3
+  - HyenaRepNCSPELAN4
+  - [64, 64, 32, 3, 80, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, true, true, true, true]
+- - -1
+  - 1
+  - AConv
+  - [128]
+- - -1
+  - 2
+  - HyenaRepNCSPELAN4
+  - [128, 128, 64, 3, 40, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, true, true, true, true]
+- - -1
+  - 1
+  - AConv
+  - [256]
+- - -1
+  - 1
+  - HyenaRepNCSPELAN4
+  - [256, 256, 128, 3, 20, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, true, true, true, true]
+- - -1
+  - 1
+  - SPPELAN
+  - [256, 128]
+head:
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 6]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 4]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [64, 64, 32, 3]
+- - -1
+  - 1
+  - AConv
+  - [48]
+- - [-1, 12]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - AConv
+  - [96]
+- - [-1, 9]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 3]
+- - [15, 18, 21]
+  - 1
+  - DDetect
+  - [nc]

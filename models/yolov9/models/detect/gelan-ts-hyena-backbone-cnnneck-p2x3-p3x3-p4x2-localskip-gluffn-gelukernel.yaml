@@ -1,0 +1,141 @@
+# Same as gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn.yaml (our current
+# best model, 6,046,643 params, 0.457 mAP@0.5:0.95), EXCEPT kernel_activation is 'gelu'
+# instead of 'sine' in every backbone block -- no input-conditioning involved, this is a
+# standalone ablation of the kernel generator's activation choice itself.
+#
+# Why this run exists: the project's choice of 'sine' (SIREN-style) for the kernel
+# generator has a real theoretical basis -- SIREN (Sitzmann et al. 2020) and Hyena's own
+# paper (Poli et al. 2023) both motivate periodic activations over ReLU/GELU specifically
+# because ReLU/GELU MLPs have a well-documented spectral bias (Rahaman et al. 2019) that
+# biases them toward smooth, low-frequency outputs, whereas sine activations can represent
+# high-frequency kernel structure without that bias. But the only in-house test of this
+# (gelan-s-hyena-full-simple-concat-gate-fusegate[-gelu], 100ep, COCO-small, an earlier/
+# smaller architecture generation) found a near-tie (sine 0.34826 vs gelu 0.34744 mAP@0.5:0.95
+# at epoch 99, a 0.0008 difference -- noise-level), not a decisive win for sine. This run
+# re-tests the same question at the current best-config architecture and full 300-epoch/
+# full-COCO scale, where the earlier near-tie result may or may not hold.
+#
+# Our SineActivation is NOT the traditional/Wessels-style SIREN activation: Wessels'
+# vendored SIRENKernelND (models/nvsubquadratic/.../kernels_nd.py) uses omega_0 only to set
+# the Linear layers' initial weight scale (_init_siren_weights(..., w0=self.omega_0)) --
+# a one-time init-time float, not a parameter. Our SineActivation instead keeps a separate,
+# explicit, directly-trainable per-unit frequency parameter (self.freq = nn.Parameter(...)),
+# multiplied into the sine at every forward call (torch.sin(self.freq * x)), decoupled from
+# the preceding Linear layer's own weights entirely, and optionally log-uniformly spread at
+# init (freq_init='log_spaced') rather than starting all-identical. So this run (and the
+# sine baseline it's compared against) use a materially different, more flexible sine
+# variant than either the original SIREN paper or Wessels' own operator -- a caveat worth
+# keeping in mind when interpreting the result against either reference.
+#
+# Params: 6,046,355 (-288 vs the 6,046,643-param sine baseline, -0.0048%) -- not identical:
+# SineActivation carries a learnable per-unit frequency parameter that nn.GELU() doesn't
+# have (9 backbone block instances x 2 filters each (fwd+bwd) x filter_order=16 = 288),
+# same accounting as the input-conditioning GELU variant. Verify via real model
+# instantiation before training.
+
+nc: 80
+depth_multiple: 1.0
+width_multiple: 1.0
+anchors: 3
+backbone:
+- - -1
+  - 1
+  - Conv
+  - [16, 3, 2]
+- - -1
+  - 1
+  - Conv
+  - [32, 3, 2]
+- - -1
+  - 3
+  - HyenaELAN1
+  - [32, 32, 16, 160, 16, 1, 1, true, 1, false, true, concat, false, false, 1, 2,
+    true, 16, false, isotropic, gelu, log_spaced, log_spaced, 0.1, true, false, concat,
+    2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [64]
+- - -1
+  - 3
+  - HyenaRepNCSPELAN4
+  - [64, 64, 32, 3, 80, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, gelu, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [128]
+- - -1
+  - 2
+  - HyenaRepNCSPELAN4
+  - [128, 128, 64, 3, 40, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, gelu, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [256]
+- - -1
+  - 1
+  - HyenaRepNCSPELAN4
+  - [256, 256, 128, 3, 20, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, gelu, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - SPPELAN
+  - [256, 128]
+head:
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 6]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 4]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [64, 64, 32, 3]
+- - -1
+  - 1
+  - AConv
+  - [48]
+- - [-1, 12]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - AConv
+  - [96]
+- - [-1, 9]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 3]
+- - [15, 18, 21]
+  - 1
+  - DDetect
+  - [nc]

@@ -1,0 +1,129 @@
+# Same as gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn.yaml (our
+# best config), EXCEPT every HyenaBlock's fwd/bwd fusion (bi_fusion) is switched from
+# 'concat' to 'bilinear'. 'concat' is a fixed, content-independent linear recombination
+# of fwd/bwd (learned N*C->C conv over their concatenation). The closed, negative
+# gated-bi_fusion ablation (MoE-style sigmoid gate, both normalize-before and
+# normalize-after variants -- see memory project_gatedbifusion_ablation_result.md)
+# showed that more AFFINE expressivity in that combination doesn't help -- the gate is
+# a convex combination (gate*fwd + (1-gate)*bwd), a strict superset of 'concat', and it
+# didn't earn its keep. 'bilinear' tests a genuinely different primitive instead: the
+# elementwise (Hadamard) product y_fwd*y_bwd, concatenated alongside y_fwd/y_bwd before
+# the same learned 1x1 projection -- the diagonal of bilinear/outer-product pooling
+# (Lin et al. 2015, "Bilinear CNNs for Fine-Grained Visual Recognition"; Gao et al.
+# 2016, "Compact Bilinear Pooling") over two independently-learned feature extractors
+# on the same spatial region, capturing joint fwd/bwd feature co-occurrence that no
+# affine combination of fwd and bwd alone can express. Non-invasive: bi_fusion is an
+# existing string arg (no new constructor params, no positional-arg shift risk), and
+# the new fuse_bi_bilinear projection is zero-initialized so training starts at the
+# same identity/no-op point as every other zero-init mechanism in this file -- it can
+# only move away from that if the mechanism actually helps. hyena_residual stays
+# 'concat' everywhere (a separate, unrelated parameter -- isolates bi_fusion as the
+# single changed variable). See HyenaBlock.__init__'s bi_fusion='bilinear' branch in
+# hyena_model.py for the full rationale.
+
+nc: 80
+depth_multiple: 1.0
+width_multiple: 1.0
+anchors: 3
+backbone:
+- - -1
+  - 1
+  - Conv
+  - [16, 3, 2]
+- - -1
+  - 1
+  - Conv
+  - [32, 3, 2]
+- - -1
+  - 3
+  - HyenaELAN1
+  - [32, 32, 16, 160, 16, 1, 1, true, 1, false, true, bilinear, false, false, 1, 2,
+    true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false, concat,
+    2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [64]
+- - -1
+  - 3
+  - HyenaRepNCSPELAN4
+  - [64, 64, 32, 3, 80, 16, 1, 1, true, 1, false, true, bilinear, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [128]
+- - -1
+  - 2
+  - HyenaRepNCSPELAN4
+  - [128, 128, 64, 3, 40, 16, 1, 1, true, 1, false, true, bilinear, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [256]
+- - -1
+  - 1
+  - HyenaRepNCSPELAN4
+  - [256, 256, 128, 3, 20, 16, 1, 1, true, 1, false, true, bilinear, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - SPPELAN
+  - [256, 128]
+head:
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 6]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 4]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [64, 64, 32, 3]
+- - -1
+  - 1
+  - AConv
+  - [48]
+- - [-1, 12]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - AConv
+  - [96]
+- - [-1, 9]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 3]
+- - [15, 18, 21]
+  - 1
+  - DDetect
+  - [nc]

@@ -87,3 +87,14 @@ manim/
 
 # Rendered media output
 media/
+
+# nnU-Net/U-Mamba 3D dataset, preprocessed cache, and training results (large
+# binary/medical-image data -- same reasoning as data/images, data/coco above)
+data/Dataset701_AbdomenCT/
+data/nnUNet_preprocessed/
+data/nnUNet_results/
+models/umamba/data/
+models/umamba/umamba/data/nnUNet_results/
+
+# manual backup copies (not source)
+*.bak_before_*

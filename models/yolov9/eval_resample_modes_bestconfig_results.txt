@@ -1,0 +1,8 @@
+[rect_bilinear] resample mode "bilinear" set on 18 Hyena2DFilter modules
+RESULT gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn-mambarecipe-300ep-cocofull-amp-b64 epoch=297 rect_bilinear mAP50-95=0.4554 mAP50=0.6179
+[rect_analytic] resample mode "analytic" set on 18 Hyena2DFilter modules
+RESULT gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn-mambarecipe-300ep-cocofull-amp-b64 epoch=297 rect_analytic mAP50-95=0.4551 mAP50=0.6178
+[rect_fixedpitch] resample mode "fixed_pitch" set on 18 Hyena2DFilter modules
+RESULT gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn-mambarecipe-300ep-cocofull-amp-b64 epoch=297 rect_fixedpitch mAP50-95=0.4553 mAP50=0.6180
+[square] resample mode "bilinear" set on 18 Hyena2DFilter modules
+RESULT gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn-mambarecipe-300ep-cocofull-amp-b64 epoch=297 square mAP50-95=0.4527 mAP50=0.6155

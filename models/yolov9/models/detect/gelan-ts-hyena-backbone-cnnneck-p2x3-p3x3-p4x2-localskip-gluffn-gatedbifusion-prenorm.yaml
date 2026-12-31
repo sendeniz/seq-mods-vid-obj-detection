@@ -1,0 +1,132 @@
+# Same as gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn-gatedbifusion.yaml,
+# EXCEPT bi_fusion='gated' -> bi_fusion='gated_prenorm' -- same sigmoid gate (computed from the
+# same LayerNorm'd concat of fwd/bwd), but the combination itself differs:
+#
+# 'gated' ("Option B"): y = gate*y_fwd + (1-gate)*y_bwd using the RAW fwd/bwd outputs, then
+# normalizes the result immediately after (gate_out_norm) -- keeps each branch's raw relative
+# magnitude available to the mix, bounds the result only once, at the end.
+#
+# 'gated_prenorm' ("Option A", this config): normalizes each branch INDEPENDENTLY first
+# (branch_norm_fwd, branch_norm_bwd), THEN takes the gated combination of the two already-
+# bounded, normalized branches. A convex combination (gate + (1-gate) = 1, both in [0,1]) of two
+# bounded quantities is provably bounded by the larger of the two -- a stronger guarantee than
+# 'gated' has, at the cost of discarding each branch's raw magnitude before the gate ever uses
+# it (gate_prenorm can only ever express "which kernel's pattern to use", never "how strongly
+# either kernel responded here").
+#
+# Both variants exist to settle empirically which combination rule performs better, rather than
+# deciding from theory alone -- see conversation/project memory for the full design discussion.
+# 'gated' was already found, via HYENA_NAN_HUNT on a real training run (job 27094639), to
+# overflow fp16 without a normalization step; that bug is fixed (gate_out_norm added) in
+# hyena_model.py independently of which of these two configs gets used.
+#
+# n_kernels=2 (fwd+bwd only, no extras) asserted in HyenaBlock.__init__ when
+# bi_fusion in ('gated', 'gated_prenorm') -- this config already uses n_kernels=2 everywhere
+# (unchanged from the base config), so the assert is a no-op here, not a new constraint.
+
+nc: 80
+depth_multiple: 1.0
+width_multiple: 1.0
+anchors: 3
+backbone:
+- - -1
+  - 1
+  - Conv
+  - [16, 3, 2]
+- - -1
+  - 1
+  - Conv
+  - [32, 3, 2]
+- - -1
+  - 3
+  - HyenaELAN1
+  - [32, 32, 16, 160, 16, 1, 1, true, 1, false, true, gated_prenorm, false, false, 1, 2,
+    true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false, concat,
+    2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [64]
+- - -1
+  - 3
+  - HyenaRepNCSPELAN4
+  - [64, 64, 32, 3, 80, 16, 1, 1, true, 1, false, true, gated_prenorm, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [128]
+- - -1
+  - 2
+  - HyenaRepNCSPELAN4
+  - [128, 128, 64, 3, 40, 16, 1, 1, true, 1, false, true, gated_prenorm, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [256]
+- - -1
+  - 1
+  - HyenaRepNCSPELAN4
+  - [256, 256, 128, 3, 20, 16, 1, 1, true, 1, false, true, gated_prenorm, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - SPPELAN
+  - [256, 128]
+head:
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 6]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 4]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [64, 64, 32, 3]
+- - -1
+  - 1
+  - AConv
+  - [48]
+- - [-1, 12]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - AConv
+  - [96]
+- - [-1, 9]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 3]
+- - [15, 18, 21]
+  - 1
+  - DDetect
+  - [nc]

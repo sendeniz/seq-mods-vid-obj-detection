@@ -1,0 +1,106 @@
+# GELAN plain-CNN baseline, B-scale: GELAN-M's own block structure (RepNCSPELAN4
+# at every stage incl. P2, n=1 depth throughout -- GELAN-M's native depth, not
+# GELAN-S's n=3), channel widths replaced with Mamba-YOLO-B's real per-stage
+# widths (P2=64,P3=128,P4=256,P5=512 -- read from their vendored yaml's
+# scales: B: [0.33, 0.50, 1024] applied to base channels [128,256,512,1024],
+# exactly 2x Mamba-YOLO-T's widths). Same recipe as gelan-t-widthmatch-mambayolot
+# one tier up: width from Mamba-YOLO, depth/block-type from the GELAN tier.
+
+nc: 80
+depth_multiple: 1.0
+width_multiple: 1.0
+anchors: 3
+backbone:
+- - -1
+  - 1
+  - Conv
+  - [32, 3, 2]
+- - -1
+  - 1
+  - Conv
+  - [64, 3, 2]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [64, 64, 32, 1]
+- - -1
+  - 1
+  - AConv
+  - [128]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 1]
+- - -1
+  - 1
+  - AConv
+  - [256]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 1]
+- - -1
+  - 1
+  - AConv
+  - [512]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [512, 512, 256, 1]
+head:
+- - -1
+  - 1
+  - SPPELAN
+  - [512, 256]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 6]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 1]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 4]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 1]
+- - -1
+  - 1
+  - AConv
+  - [96]
+- - [-1, 12]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 1]
+- - -1
+  - 1
+  - AConv
+  - [192]
+- - [-1, 9]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [512, 512, 256, 1]
+- - [15, 18, 21]
+  - 1
+  - DDetect
+  - [nc]

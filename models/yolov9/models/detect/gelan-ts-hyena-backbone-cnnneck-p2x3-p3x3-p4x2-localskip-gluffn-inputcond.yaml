@@ -1,0 +1,145 @@
+# Same as gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn.yaml (our current
+# best model), EXCEPT every Hyena2DFilter's kernel is also made input-dependent via
+# use_input_conditioning=True -- see HyenaBlock.__init__/Hyena2DFilter.__init__ in
+# hyena_model.py for the mechanism. Concatenation conditioning, not FiLM: at forward time,
+# each HyenaBlock pools its OWN (pre-PE, pre-norm) input over the spatial dims with BOTH
+# mean and max, concatenated into a (B, 2*c1) context vector once, reused by every filter it
+# owns (fwd, bwd), and that context is concatenated onto the position encoding z before the
+# kernel-generating FFN -- so the kernel becomes a function of (position, content) instead of
+# position alone, breaking the "same kernel for every image in the batch" property the rest
+# of this architecture otherwise has. mean+max, not mean alone: plain mean pooling discards
+# contrast/peak information (two feature maps with the same channel-wise mean but very
+# different spread/peak activation would be indistinguishable to a mean-only context), and
+# mean-only is a reachable special case of mean+max (the FFN's first layer can simply learn
+# to zero the max half), so mean+max is the strictly more informative experiment to run
+# first -- a negative result here implies mean-only would not have helped either, by the same
+# containment-logic argument already used for learnable_offset_per_channel vs. a shared
+# offset. Deliberately NOT FiLM/modulation (no scale-shift of hidden activations from an
+# external conditioning vector) and NOT a transformer-style mechanism (no class/register
+# token -- the context comes from plain global pooling of the conv feature map, same
+# substitute already used to sidestep that exact blocker in NVHyenaBlock's own docstring).
+# Chosen over Wessels et al.'s own FiLM-based input-dependent kernel specifically to avoid
+# reimplementing their mechanism inside our own operator -- see the design discussion this
+# was added from.
+#
+# kernel_activation stays 'sine' (SIREN-style), unchanged from the best model -- deliberately
+# NOT swapped to GELU to "help" this conditioning method train more easily (a documented risk
+# per pi-GAN/Mehta et al.: concatenation conditioning is a harder optimization target for
+# periodic activations than modulation is). Changing the activation to dodge that risk would
+# introduce a second, unrelated, unvalidated architecture change on top of the one actually
+# being tested here -- the risk is accepted as-is so a null result stays interpretable as "about
+# this architecture with this method," not confounded with an activation swap.
+#
+# Only the kernel-generator FFN's first layer widens (by 2*c1, to fit the concatenated
+# mean+max context) -- everything else (decay envelope, FFN hidden/output layers, gating,
+# short_conv, channel_mix_ffn, fusion) is untouched. use_input_conditioning=False (the
+# default, used by every other config) reproduces the exact byte-identical baseline; this is
+# the only line that differs from
+# gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn.yaml.
+
+nc: 80
+depth_multiple: 1.0
+width_multiple: 1.0
+anchors: 3
+backbone:
+- - -1
+  - 1
+  - Conv
+  - [16, 3, 2]
+- - -1
+  - 1
+  - Conv
+  - [32, 3, 2]
+- - -1
+  - 3
+  - HyenaELAN1
+  - [32, 32, 16, 160, 16, 1, 1, true, 1, false, true, concat, false, false, 1, 2,
+    true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false, concat,
+    2, false, false, true, true, false, true]
+- - -1
+  - 1
+  - AConv
+  - [64]
+- - -1
+  - 3
+  - HyenaRepNCSPELAN4
+  - [64, 64, 32, 3, 80, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true, false, true]
+- - -1
+  - 1
+  - AConv
+  - [128]
+- - -1
+  - 2
+  - HyenaRepNCSPELAN4
+  - [128, 128, 64, 3, 40, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true, false, true]
+- - -1
+  - 1
+  - AConv
+  - [256]
+- - -1
+  - 1
+  - HyenaRepNCSPELAN4
+  - [256, 256, 128, 3, 20, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true, false, true]
+- - -1
+  - 1
+  - SPPELAN
+  - [256, 128]
+head:
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 6]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 4]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [64, 64, 32, 3]
+- - -1
+  - 1
+  - AConv
+  - [48]
+- - [-1, 12]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - AConv
+  - [96]
+- - [-1, 9]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 3]
+- - [15, 18, 21]
+  - 1
+  - DDetect
+  - [nc]

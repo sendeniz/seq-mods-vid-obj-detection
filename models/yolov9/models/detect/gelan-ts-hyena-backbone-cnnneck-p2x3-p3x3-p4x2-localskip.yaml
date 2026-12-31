@@ -26,7 +26,7 @@ backbone:
   - HyenaELAN1
   - [32, 32, 16, 160, 16, 1, 1, true, 1, false, true, concat, false, false, 1, 2,
     true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false, concat,
-    2, false, true]
+    2, false, false, true]
 - - -1
   - 1
   - AConv
@@ -36,7 +36,7 @@ backbone:
   - HyenaRepNCSPELAN4
   - [64, 64, 32, 3, 80, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
     2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
-    false, concat, 1, 2, false, true]
+    false, concat, 1, 2, false, false, true]
 - - -1
   - 1
   - AConv
@@ -46,7 +46,7 @@ backbone:
   - HyenaRepNCSPELAN4
   - [128, 128, 64, 3, 40, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
     2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
-    false, concat, 1, 2, false, true]
+    false, concat, 1, 2, false, false, true]
 - - -1
   - 1
   - AConv
@@ -56,7 +56,7 @@ backbone:
   - HyenaRepNCSPELAN4
   - [256, 256, 128, 3, 20, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
     2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
-    false, concat, 1, 2, false, true]
+    false, concat, 1, 2, false, false, true]
 - - -1
   - 1
   - SPPELAN

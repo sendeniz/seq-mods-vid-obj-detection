@@ -1,0 +1,140 @@
+# Same as gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-p4x2-localskip-gluffn-inputcond.yaml
+# (mean+max concatenation-conditioning on top of our current best model), EXCEPT
+# kernel_activation is 'gelu' instead of 'sine' in every backbone block. This is the
+# pre-agreed fallback test, not a new escalation: the mean+max-on-sine run
+# (.../inputcond-mambarecipe-300ep-cocofull-amp-b64) was cancelled early (epoch ~40-50/300)
+# because its mAP@0.5:0.95 gap vs. baseline (~0.013, 4-6x larger than the learnoffsetperchan
+# run's own gap) was not closing fast enough to plausibly catch up by epoch 300, given this
+# project's own training curves consistently decelerate over time. Per the decision rule
+# agreed when concatenation-conditioning was first built: sine+conditioning underperforming
+# doesn't by itself tell us whether "input-conditioning doesn't help" or "concatenation is a
+# harder optimization target for periodic/SIREN activations specifically" (the documented
+# pi-GAN/Mehta risk, accepted as-is in the sine run precisely so a null result there would
+# stay interpretable on its own) -- so before concluding the whole input-conditioning
+# direction is dead, this GELU variant isolates that confound: same mean+max conditioning
+# mechanism, same context source, only the kernel generator's activation changes.
+#
+# If this ALSO underperforms the baseline (or the sine-conditioned run) by a similar or
+# larger margin: conclude input-conditioning (at least via this cheap, non-FiLM,
+# concatenation-based mechanism) is a bad approach for this architecture and drop it --
+# do NOT escalate further into a FiLM-based mechanism (see the design discussion on why:
+# it would blur the "IGLO beats Wessels without their machinery" comparison that's the
+# point of this architecture, and this whole side-quest is not on the critical path for
+# the ICML submission, which prioritizes multi-seed COCO finalization and BTCV over this).
+#
+# Params: 6,071,955 (+25,312 / +0.419% over the 6,046,643-param baseline) -- NOT quite
+# identical to the mean+max sine variant's 6,072,243: SineActivation carries a learnable
+# per-unit frequency parameter (self.freq, shape (1, filter_order)) that nn.GELU() doesn't
+# have, so switching to GELU removes 9 backbone block instances (depth repeats 3+3+2+1)
+# x 2 filters each (fwd+bwd) x filter_order=16 = 288 params. Verified via real model
+# instantiation.
+#
+# Own run name/dir (...-inputcond-gelu-...) so this never touches or resumes any other
+# run's checkpoint; starts fresh.
+
+nc: 80
+depth_multiple: 1.0
+width_multiple: 1.0
+anchors: 3
+backbone:
+- - -1
+  - 1
+  - Conv
+  - [16, 3, 2]
+- - -1
+  - 1
+  - Conv
+  - [32, 3, 2]
+- - -1
+  - 3
+  - HyenaELAN1
+  - [32, 32, 16, 160, 16, 1, 1, true, 1, false, true, concat, false, false, 1, 2,
+    true, 16, false, isotropic, gelu, log_spaced, log_spaced, 0.1, true, false, concat,
+    2, false, false, true, true, false, true]
+- - -1
+  - 1
+  - AConv
+  - [64]
+- - -1
+  - 3
+  - HyenaRepNCSPELAN4
+  - [64, 64, 32, 3, 80, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, gelu, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true, false, true]
+- - -1
+  - 1
+  - AConv
+  - [128]
+- - -1
+  - 2
+  - HyenaRepNCSPELAN4
+  - [128, 128, 64, 3, 40, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, gelu, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true, false, true]
+- - -1
+  - 1
+  - AConv
+  - [256]
+- - -1
+  - 1
+  - HyenaRepNCSPELAN4
+  - [256, 256, 128, 3, 20, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, gelu, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true, false, true]
+- - -1
+  - 1
+  - SPPELAN
+  - [256, 128]
+head:
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 6]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 4]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [64, 64, 32, 3]
+- - -1
+  - 1
+  - AConv
+  - [48]
+- - [-1, 12]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 3]
+- - -1
+  - 1
+  - AConv
+  - [96]
+- - [-1, 9]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 3]
+- - [15, 18, 21]
+  - 1
+  - DDetect
+  - [nc]

@@ -1,0 +1,119 @@
+# B-scale IGLO model, same recipe as gelan-ts-hyena-backbone-cnnneck-p2x3-p3x3-
+# p4x2-localskip-gluffn.yaml one tier up: backbone widths = Mamba-YOLO-B's real
+# per-stage widths (64/128/256/512, 2x Mamba-YOLO-T's), depth/block-type = GELAN-M's
+# own convention (RepNCSPELAN4 at every stage incl. P2, n=1 not GELAN-S's n=3).
+# Head/neck stays plain CNN (cnnneck), same Hyena hyperparams as the T-scale
+# config (local_skip=True, glu_ffn=True, bidirectional, bi_fusion=concat).
+#
+# Repeats (outer block-stack count): P2/P3/P4 set to 3 (copied from T-scale's
+# ablation-tuned p2x3-p3x3-p4x2 pattern), P5 bumped to 2 (T-scale had 1) purely
+# to land the total near Mamba-YOLO-B's 21.828M real param count -- 22.202M
+# here, +1.7% over target. Not separately validated at this width/depth, same
+# caveat as T-scale's own pattern.
+
+nc: 80
+depth_multiple: 1.0
+width_multiple: 1.0
+anchors: 3
+backbone:
+- - -1
+  - 1
+  - Conv
+  - [32, 3, 2]
+- - -1
+  - 1
+  - Conv
+  - [64, 3, 2]
+- - -1
+  - 3
+  - HyenaRepNCSPELAN4
+  - [64, 64, 32, 1, 160, 16, 1, 1, true, 1, false, true, concat, false, false, 1, 2,
+    true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [128]
+- - -1
+  - 3
+  - HyenaRepNCSPELAN4
+  - [128, 128, 64, 1, 80, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [256]
+- - -1
+  - 3
+  - HyenaRepNCSPELAN4
+  - [256, 256, 128, 1, 40, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - AConv
+  - [512]
+- - -1
+  - 2
+  - HyenaRepNCSPELAN4
+  - [512, 512, 256, 1, 20, 16, 1, 1, true, 1, false, true, concat, false, false, 1,
+    2, true, 16, false, isotropic, sine, log_spaced, log_spaced, 0.1, true, false,
+    false, concat, 1, 2, false, false, true, true]
+- - -1
+  - 1
+  - SPPELAN
+  - [512, 256]
+head:
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 6]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 1]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 4]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [128, 128, 64, 1]
+- - -1
+  - 1
+  - AConv
+  - [96]
+- - [-1, 12]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [256, 256, 128, 1]
+- - -1
+  - 1
+  - AConv
+  - [192]
+- - [-1, 9]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 1
+  - RepNCSPELAN4
+  - [512, 512, 256, 1]
+- - [15, 18, 21]
+  - 1
+  - DDetect
+  - [nc]
